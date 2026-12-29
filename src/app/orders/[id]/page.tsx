@@ -71,6 +71,7 @@ type OrderRow = {
     status?: string | null;
     currency?: string | null;
     subtotal_cents?: number | null;
+    total_cents?: number | null;
     tracking_code?: string | null;
     tracking_carrier?: string | null;
     tracking_url?: string | null;
@@ -125,7 +126,7 @@ export default async function OrderDetailPage({
     const { data: order, error } = await supabase
         .from("orders")
         .select(
-            "id, created_at, status, currency, subtotal_cents, tracking_code, tracking_carrier, tracking_url, order_items ( product_id, title, qty, unit_price_cents )"
+            "id, created_at, status, currency, subtotal_cents, total_cents, tracking_code, tracking_carrier, tracking_url, order_items ( product_id, title, qty, unit_price_cents )"
         )
         .eq("id", id)
         .eq("user_id", user.id)
@@ -188,7 +189,7 @@ export default async function OrderDetailPage({
 
     const subtotal = typedOrder.subtotal_cents ?? 0;
     // If you later add tax/shipping/discount columns, compute here
-    const total = subtotal;
+    const total = typedOrder.total_cents ?? subtotal;
 
     return (
         <main className="min-h-screen bg-neutral-950 text-neutral-100">

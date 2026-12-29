@@ -14,17 +14,26 @@ export type LifestyleModelSetId =
     | "tank-loading-dock"
     | "tote-record-shop"
     | "tote-loading-dock"
+    | "poster-gig-wall"
+    | "poster-rock-bedroom"
+    | "poster-under-bridge"
     | "hat-backstage"
     | "hat-record-shop"
     | "hat-side-stage"
-    | "hat-laneway";
+    | "hat-laneway"
+    | "icon-cap-backstage"
+    | "icon-cap-record-shop"
+    | "icon-cap-side-stage"
+    | "icon-cap-loading-dock";
 
 export type LifestyleModelSet = {
     id: LifestyleModelSetId;
     label: string;
-    audience: "female" | "male";
+    audience: "female" | "male" | "scene";
     frontTemplateId: string;
     backTemplateId?: string;
+    colorLabel?: string;
+    automatic?: boolean;
 };
 
 type MockupProductIdentity = {
@@ -46,6 +55,7 @@ export type LifestyleMockupTemplate = {
     label: string;
     side: MockupSide;
     modelSetId: LifestyleModelSetId;
+    colorLabel?: string;
     publicPath: string;
     imageWidth: number;
     imageHeight: number;
@@ -490,17 +500,29 @@ const AS_COLOUR_5039_STONE_TEMPLATES: Record<string, Record<MockupSide, MockupTe
 };
 
 function createAsColour1001Template(colorSlug: string): Record<MockupSide, MockupTemplate> {
+    const artworkWidth = 430 * 0.84;
+    const artworkHeight = artworkWidth * 3425 / 2835;
+    const artworkPlacement: GeometryRect = {
+        x: (450 - artworkWidth / 2) / 900,
+        y: (525 + (430 * 3425 / 2835) / 2 - artworkHeight / 2) / 1200,
+        width: artworkWidth / 900,
+        height: artworkHeight / 1200,
+        units: "ratio",
+    };
+
     return {
         front: {
             publicPath: `/images/mockups/as-colour-1001/${colorSlug}-front.jpg`,
             fit: "cover",
             canvasPlacement: { x: 0, y: 0, width: 1, height: 1, units: "ratio" },
+            artworkPlacement,
             background: "#ffffff",
         },
         back: {
             publicPath: `/images/mockups/as-colour-1001/${colorSlug}-back.jpg`,
             fit: "cover",
             canvasPlacement: { x: 0, y: 0, width: 1, height: 1, units: "ratio" },
+            artworkPlacement,
             background: "#ffffff",
         },
     };
@@ -532,10 +554,83 @@ const AS_COLOUR_AS1140_BLACK: Record<MockupSide, MockupTemplate> = (() => {
         publicPath: "/images/mockups/as-colour-as1140/black-front.jpg",
         fit: "contain",
         canvasPlacement: { x: 0, y: 0, width: 1, height: 1, units: "ratio" },
+        artworkPlacement: { x: 232.22, y: 420, width: 435.56, height: 245 },
         background: "#ffffff",
     };
     return { front: template, back: template };
 })();
+
+function createIconCapLifestylePrintMesh(left: number, top: number, right: number, scale = 0.78) {
+    const printRatio = 1200 / 675;
+    const horizontalCenter = (left + right) / 2;
+    const scaledWidth = (right - left) * scale;
+    const scaledLeft = horizontalCenter - scaledWidth / 2;
+    const scaledRight = horizontalCenter + scaledWidth / 2;
+    const bottom = top + scaledWidth / printRatio;
+
+    return Array.from({ length: 5 }, (_, row) => {
+        const verticalProgress = row / 4;
+        const y = top + (bottom - top) * verticalProgress;
+        const edgeInset = (1 - verticalProgress) * 7;
+
+        return Array.from({ length: 5 }, (_, column) => {
+            const horizontalProgress = column / 4;
+            const x = scaledLeft + edgeInset + (scaledRight - scaledLeft - edgeInset * 2) * horizontalProgress;
+            const crownCurve = Math.sin(horizontalProgress * Math.PI) * 3;
+            return { x: Math.round(x), y: Math.round(y - crownCurve) };
+        });
+    });
+}
+
+const AS_COLOUR_AS1140_MODEL_SETS: LifestyleModelSet[] = [
+    { id: "icon-cap-backstage", label: "Backstage", audience: "female", frontTemplateId: "icon-cap-backstage-front" },
+    { id: "icon-cap-record-shop", label: "Record shop", audience: "female", frontTemplateId: "icon-cap-record-shop-front" },
+    { id: "icon-cap-side-stage", label: "Side stage", audience: "male", frontTemplateId: "icon-cap-side-stage-front" },
+    { id: "icon-cap-loading-dock", label: "Loading dock", audience: "male", frontTemplateId: "icon-cap-loading-dock-front" },
+];
+
+const AS_COLOUR_AS1140_LIFESTYLE_TEMPLATES: LifestyleMockupTemplate[] = [
+    {
+        id: "icon-cap-backstage-front",
+        label: "Backstage",
+        side: "front",
+        modelSetId: "icon-cap-backstage",
+        publicPath: "/images/mockups/as-colour-as1140/lifestyle/female-01-backstage-front.webp",
+        imageWidth: 1024,
+        imageHeight: 1536,
+        printMesh: createIconCapLifestylePrintMesh(347, 215, 677),
+    },
+    {
+        id: "icon-cap-record-shop-front",
+        label: "Record shop",
+        side: "front",
+        modelSetId: "icon-cap-record-shop",
+        publicPath: "/images/mockups/as-colour-as1140/lifestyle/female-02-record-shop-front.webp",
+        imageWidth: 1024,
+        imageHeight: 1536,
+        printMesh: createIconCapLifestylePrintMesh(350, 210, 674, 0.68),
+    },
+    {
+        id: "icon-cap-side-stage-front",
+        label: "Side stage",
+        side: "front",
+        modelSetId: "icon-cap-side-stage",
+        publicPath: "/images/mockups/as-colour-as1140/lifestyle/male-01-side-stage-front.webp",
+        imageWidth: 1024,
+        imageHeight: 1536,
+        printMesh: createIconCapLifestylePrintMesh(350, 235, 674, 0.68),
+    },
+    {
+        id: "icon-cap-loading-dock-front",
+        label: "Loading dock",
+        side: "front",
+        modelSetId: "icon-cap-loading-dock",
+        publicPath: "/images/mockups/as-colour-as1140/lifestyle/male-02-loading-dock-front.webp",
+        imageWidth: 1024,
+        imageHeight: 1536,
+        printMesh: createIconCapLifestylePrintMesh(350, 282, 655, 0.68),
+    },
+];
 
 function createHatLifestylePrintMesh(left: number, top: number, right: number) {
     const printRatio = 1654 / 750;
@@ -624,12 +719,14 @@ const AS_COLOUR_1001_MODEL_SETS: LifestyleModelSet[] = [
         label: "Record shop - Cream",
         audience: "female",
         frontTemplateId: "tote-record-shop-front",
+        colorLabel: "Cream",
     },
     {
         id: "tote-loading-dock",
         label: "Loading dock - Black",
         audience: "female",
         frontTemplateId: "tote-loading-dock-front",
+        colorLabel: "Black",
     },
 ];
 
@@ -639,6 +736,7 @@ const AS_COLOUR_1001_LIFESTYLE_TEMPLATES: LifestyleMockupTemplate[] = [
         label: "Record shop - Cream",
         side: "front",
         modelSetId: "tote-record-shop",
+        colorLabel: "Cream",
         publicPath: "/images/mockups/as-colour-1001/lifestyle/woman-record-shop-cream-front.png",
         imageWidth: 1024,
         imageHeight: 1536,
@@ -649,10 +747,77 @@ const AS_COLOUR_1001_LIFESTYLE_TEMPLATES: LifestyleMockupTemplate[] = [
         label: "Loading dock - Black",
         side: "front",
         modelSetId: "tote-loading-dock",
+        colorLabel: "Black",
         publicPath: "/images/mockups/as-colour-1001/lifestyle/woman-loading-dock-black-front.png",
         imageWidth: 1024,
         imageHeight: 1536,
         printMesh: createToteLifestylePrintMesh(370, 958, 650),
+    },
+];
+
+function createPosterLifestylePrintMesh(left: number, top: number, right: number, bottom: number) {
+    return Array.from({ length: 5 }, (_, row) =>
+        Array.from({ length: 5 }, (_, column) => ({
+            x: Math.round(left + (right - left) * (column / 4)),
+            y: Math.round(top + (bottom - top) * (row / 4)),
+        }))
+    );
+}
+
+const PRIMA_1079_MODEL_SETS: LifestyleModelSet[] = [
+    {
+        id: "poster-gig-wall",
+        label: "Gig wall",
+        audience: "scene",
+        frontTemplateId: "poster-gig-wall-front",
+        automatic: true,
+    },
+    {
+        id: "poster-rock-bedroom",
+        label: "90s rock bedroom",
+        audience: "scene",
+        frontTemplateId: "poster-rock-bedroom-front",
+        automatic: true,
+    },
+    {
+        id: "poster-under-bridge",
+        label: "Under the bridge",
+        audience: "scene",
+        frontTemplateId: "poster-under-bridge-front",
+        automatic: true,
+    },
+];
+
+const PRIMA_1079_LIFESTYLE_TEMPLATES: LifestyleMockupTemplate[] = [
+    {
+        id: "poster-gig-wall-front",
+        label: "Gig wall",
+        side: "front",
+        modelSetId: "poster-gig-wall",
+        publicPath: "/images/mockups/prima-1079/lifestyle/gig-wall.webp",
+        imageWidth: 1024,
+        imageHeight: 1536,
+        printMesh: createPosterLifestylePrintMesh(312, 231, 740, 850),
+    },
+    {
+        id: "poster-rock-bedroom-front",
+        label: "90s rock bedroom",
+        side: "front",
+        modelSetId: "poster-rock-bedroom",
+        publicPath: "/images/mockups/prima-1079/lifestyle/rock-bedroom-90s.webp",
+        imageWidth: 1024,
+        imageHeight: 1536,
+        printMesh: createPosterLifestylePrintMesh(313, 104, 661, 604),
+    },
+    {
+        id: "poster-under-bridge-front",
+        label: "Under the bridge",
+        side: "front",
+        modelSetId: "poster-under-bridge",
+        publicPath: "/images/mockups/prima-1079/lifestyle/under-bridge.webp",
+        imageWidth: 1024,
+        imageHeight: 1536,
+        printMesh: createPosterLifestylePrintMesh(416, 293, 818, 891),
     },
 ];
 
@@ -698,6 +863,12 @@ function isAsColourAs1140(product: MockupProductIdentity) {
     return key === "printify-5384" || (brand === "ascolour" && model === "as1140");
 }
 
+function isPrima1079(product: MockupProductIdentity) {
+    const key = product.key?.toLowerCase() ?? "";
+    const model = product.model?.toLowerCase() ?? "";
+    return key === "printify-1079" || model === "1079" || model === "unframed posters";
+}
+
 function isBlack(color: string) {
     const normalized = color.toLowerCase();
     return normalized === "#111111" || normalized === "#000000" || normalized === "#0b0b0b";
@@ -730,6 +901,8 @@ export function getMockupTemplate(
 }
 
 export function getLifestyleModelSets(product: MockupProductIdentity, color: string) {
+    if (isPrima1079(product)) return PRIMA_1079_MODEL_SETS;
+    if (isAsColourAs1140(product) && isBlack(color)) return AS_COLOUR_AS1140_MODEL_SETS;
     if (isYupoong6089M(product) && isBlack(color)) return YUPOONG_6089M_MODEL_SETS;
     if (isAsColour1001(product)) return AS_COLOUR_1001_MODEL_SETS;
     if (isAsColour5039(product)) return AS_COLOUR_5039_MODEL_SETS;
@@ -742,7 +915,11 @@ export function getLifestyleMockupTemplates(
     color: string,
     selectedModelSets?: LifestyleModelSetId[]
 ) {
-    const templates = isYupoong6089M(product) && isBlack(color)
+    const templates = isAsColourAs1140(product) && isBlack(color)
+        ? AS_COLOUR_AS1140_LIFESTYLE_TEMPLATES
+        : isPrima1079(product)
+        ? PRIMA_1079_LIFESTYLE_TEMPLATES
+        : isYupoong6089M(product) && isBlack(color)
         ? YUPOONG_6089M_LIFESTYLE_TEMPLATES
         : isAsColour1001(product)
         ? AS_COLOUR_1001_LIFESTYLE_TEMPLATES

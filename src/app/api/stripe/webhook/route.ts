@@ -817,13 +817,7 @@ export async function POST(req: NextRequest) {
                     const rawColorLabel = productMeta?.color_label;
                     const rawSku = productMeta?.sku;
 
-                    let size: string | null = null;
-                    if (rawSku) {
-                        const parts = rawSku.split("-");
-                        if (parts.length >= 3 && parts[1]) {
-                            size = parts[1];
-                        }
-                    }
+                    const size = productMeta?.size?.trim() || null;
 
                     const fmt = (cents: number) =>
                         (cents / 100).toLocaleString("en-AU", {

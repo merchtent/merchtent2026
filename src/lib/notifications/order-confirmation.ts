@@ -11,7 +11,7 @@ import {
 import { getServiceSupabase } from "@/lib/supabase/service";
 import { logger } from "@/lib/logger";
 import { recordPlatformEvent, type PlatformEventSeverity } from "@/lib/platform-events";
-import { checkoutShippingAmountCents } from "@/lib/shipping-methods";
+
 
 type OrderItemRow = {
     id: string;
@@ -42,6 +42,7 @@ type OrderNotificationRow = {
     stripe_session_id: string | null;
     stripe_payment_intent: string | null;
     subtotal_cents: number | null;
+    shipping_cents: number | null;
     total_cents: number | null;
     discount_cents?: number | null;
     currency: string | null;
@@ -49,22 +50,6 @@ type OrderNotificationRow = {
     voucher_code: string | null;
     order_items: OrderItemRow[] | null;
 };
-
-function shippingCentsForOrder(order: OrderNotificationRow) {
-    const items = order.order_items ?? [];
-    const lineCount = items.length;
-    const itemCount = items.reduce(
-        (total, item) => total + Math.max(Number(item.qty ?? 1), 1),
-        0
-    );
-
-    return checkoutShippingAmountCents(
-        order.shipping_method,
-        order.country,
-        lineCount,
-        itemCount
-    );
-}
 
 function formatMoney(cents: number, currency: string) {
     return (cents / 100).toLocaleString("en-AU", {
@@ -137,7 +122,7 @@ export async function sendOrderConfirmationEmail(input: {
     const { data: order, error } = await supabase
         .from("orders")
         .select(
-            "id, order_number, created_at, email, phone, first_name, last_name, line1, line2, city, state, postal_code, country, stripe_session_id, stripe_payment_intent, subtotal_cents, total_cents, discount_cents, currency, shipping_method, voucher_code, order_items ( id, product_id, title, qty, unit_price_cents, currency, sku, color_label, size_label )"
+            "id, order_number, created_at, email, phone, first_name, last_name, line1, line2, city, state, postal_code, country, stripe_session_id, stripe_payment_intent, subtotal_cents, shipping_cents, total_cents, discount_cents, currency, shipping_method, voucher_code, order_items ( id, product_id, title, qty, unit_price_cents, currency, sku, color_label, size_label )"
         )
         .eq("id", input.orderId)
         .maybeSingle();
@@ -162,9 +147,11 @@ export async function sendOrderConfirmationEmail(input: {
 
     const currency = typedOrder.currency ?? "AUD";
     const orderNumber = typedOrder.order_number ?? typedOrder.id;
-    const shippingCents = shippingCentsForOrder(typedOrder);
-    const subtotalInclShipping = Number(typedOrder.subtotal_cents ?? 0);
-    const subtotalCents = Math.max(subtotalInclShipping - shippingCents, 0);
+    const subtotalCents = (typedOrder.order_items ?? []).reduce(
+        (sum, item) => sum + Number(item.qty ?? 1) * Number(item.unit_price_cents ?? 0), 0
+    );
+    const shippingCents = typedOrder.shipping_cents || Math.max(0, Number(typedOrder.subtotal_cents ?? 0) - subtotalCents);
+    const subtotalInclShipping = subtotalCents + shippingCents;
     const discountCents =
         Number(typedOrder.discount_cents ?? 0) ||
         Math.max(subtotalInclShipping - Number(typedOrder.total_cents ?? subtotalInclShipping), 0);

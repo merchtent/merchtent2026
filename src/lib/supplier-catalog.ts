@@ -153,6 +153,8 @@ export function catalogRowToDesignerProduct(
     providerOptions: CatalogProviderOption[] = [catalogRowToProviderOption(row)],
     taxSettings: PublicTaxSettings | null = null
 ): CatalogProduct {
+    const supplierBrand = row.supplier_brand?.trim() || supplierLabel(row.supplier);
+    const supplierModel = row.supplier_model?.trim() || row.supplier_product_name.trim() || row.supplier_product_id;
     const printifyBlueprintId =
         row.production_data.printify_blueprint_id ?? Number(row.supplier_product_id);
     const preferredProvider = providerOptions
@@ -171,8 +173,8 @@ export function catalogRowToDesignerProduct(
     return {
         key: publicCatalogProductKey(row.supplier, row.supplier_product_id),
         name: row.merch_tent_name,
-        brand: row.supplier_brand ?? row.supplier,
-        model: row.supplier_model ?? row.supplier_product_id,
+        brand: supplierBrand,
+        model: supplierModel,
         category: row.category,
         garmentKind: row.garment_kind,
         defaultPrice: (retailCents / 100).toFixed(2),

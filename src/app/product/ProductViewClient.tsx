@@ -63,7 +63,7 @@ type PrinterOrigin = {
 
 type Props = {
     product: Product;
-    galleryUrls: string[];
+    galleryImages: { url: string; colorLabel: string | null }[];
     colors: ColorOption[];
     related: RelatedProduct[];
     priceLabel: string;
@@ -77,7 +77,7 @@ type Props = {
 
 export default function ProductViewClient({
     product,
-    galleryUrls,
+    galleryImages: storedGalleryImages,
     colors,
     related,
     priceLabel,
@@ -97,8 +97,15 @@ export default function ProductViewClient({
     const imageRef = React.useRef<HTMLDivElement | null>(null);
 
     const selectedColor = colors.find((c) => c.id === selectedColorId);
+    const colorGalleryUrls = storedGalleryImages
+        .filter((image) => image.colorLabel?.toLowerCase() === selectedColor?.label.toLowerCase())
+        .map((image) => image.url);
+    const legacyGalleryUrls = selectedColor?.id === colors[0]?.id
+        ? storedGalleryImages.filter((image) => !image.colorLabel).map((image) => image.url)
+        : [];
+    const galleryUrls = [...legacyGalleryUrls, ...colorGalleryUrls];
     const frontImage =
-        selectedColor?.front_image_url ?? galleryUrls[0] ?? product.primary_image_url;
+        selectedColor?.front_image_url ?? storedGalleryImages[0]?.url ?? product.primary_image_url;
     const backImage = selectedColor?.back_image_url ?? null;
     const galleryImages: ProductGalleryImage[] = [];
     const seenImages = new Set<string>();
@@ -108,11 +115,9 @@ export default function ProductViewClient({
         galleryImages.push({ id: `view-${galleryImages.length}`, src, label });
     };
     addGalleryImage(frontImage, "Front");
-    if (!selectedColor || selectedColor.id === colors[0]?.id) {
-        galleryUrls.forEach((src, index) => {
-            addGalleryImage(src, src === backImage ? "Back" : index === 0 ? "Front" : `View ${galleryImages.length + 1}`);
-        });
-    }
+    galleryUrls.forEach((src, index) => {
+        addGalleryImage(src, src === backImage ? "Back" : index === 0 && src === frontImage ? "Front" : `View ${galleryImages.length + 1}`);
+    });
     addGalleryImage(backImage, "Back");
 
     React.useEffect(() => {

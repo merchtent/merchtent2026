@@ -304,6 +304,10 @@ const designedProductInputSchema = z.object({
         "hat-record-shop",
         "hat-side-stage",
         "hat-laneway",
+        "icon-cap-backstage",
+        "icon-cap-record-shop",
+        "icon-cap-side-stage",
+        "icon-cap-loading-dock",
     ]).optional(),
     maleModelSet: z.enum([
         "gig",
@@ -324,6 +328,10 @@ const designedProductInputSchema = z.object({
         "hat-record-shop",
         "hat-side-stage",
         "hat-laneway",
+        "icon-cap-backstage",
+        "icon-cap-record-shop",
+        "icon-cap-side-stage",
+        "icon-cap-loading-dock",
     ]).optional(),
 });
 
@@ -732,7 +740,15 @@ export async function generateDesignerMockupPreviewAction(designRaw: string, sal
     const [renderedColors, lifestyle, renderedPosterFormats] = await Promise.all([
         Promise.all(colors.map(async (color) => {
             try {
-            const variantDesign = { ...design, garment: { ...design.garment, color: color.value } };
+            const variantDesign = {
+                ...design,
+                garment: {
+                    ...design.garment,
+                    color: color.value,
+                    colorLabel: color.label,
+                    supplierColorName: color.supplierColorName ?? color.label,
+                },
+            };
             const [front, back] = await Promise.all([
                 renderServerMockup(variantDesign, "front"),
                 isSingleSided ? Promise.resolve(null) : renderServerMockup(variantDesign, "back"),
@@ -779,6 +795,7 @@ export async function generateDesignerMockupPreviewAction(designRaw: string, sal
         lifestyle: lifestyle.map((mockup) => ({
             id: mockup.id,
             label: mockup.label,
+            colorLabel: mockup.colorLabel,
             src: `data:${mockup.contentType};base64,${mockup.buffer.toString("base64")}`,
         })),
         posterFormats: renderedPosterFormats,
@@ -896,14 +913,23 @@ export async function createDesignedProductAction(formData: FormData) {
         throw new Error("Hats support front artwork only.");
     }
     const availableModelSets = getLifestyleModelSets(design.catalogProduct ?? {}, design.garment.color);
-    const femaleModelSets = availableModelSets.filter((set) => set.audience === "female");
-    const maleModelSets = availableModelSets.filter((set) => set.audience === "male");
+    const selectableModelSets = availableModelSets.filter((set) => !set.colorLabel && !set.automatic);
+    const femaleModelSets = selectableModelSets.filter((set) => set.audience === "female");
+    const maleModelSets = selectableModelSets.filter((set) => set.audience === "male");
     if ((femaleModelSets.length > 0 && !femaleModelSets.some((set) => set.id === femaleModelSet)) ||
         (maleModelSets.length > 0 && !maleModelSets.some((set) => set.id === maleModelSet))) {
         throw new Error("Choose one available model from each listed group before saving.");
     }
-    const chosenModelSets = [femaleModelSet, maleModelSet]
-        .filter((id): id is LifestyleModelSetId => Boolean(id));
+    const colorModelSets = availableModelSets.filter((set) =>
+        set.colorLabel && saleColors.some((color) => color.label.toLowerCase() === set.colorLabel?.toLowerCase())
+    );
+    const automaticModelSets = availableModelSets.filter((set) => set.automatic);
+    const chosenModelSets = Array.from(new Set([
+        femaleModelSet,
+        maleModelSet,
+        ...colorModelSets.map((set) => set.id),
+        ...automaticModelSets.map((set) => set.id),
+    ].filter((id): id is LifestyleModelSetId => Boolean(id))));
     const posterTargets = design.garment.kind === "poster"
         ? posterDesignsForProduct(design, liveCatalogProduct.production.posterFormats ?? [])
         : [];
@@ -925,7 +951,7 @@ export async function createDesignedProductAction(formData: FormData) {
         ? null
         : await renderServerMockup(design, "back");
     const lifestyleMockups = chosenModelSets.length > 0
-        ? await renderServerLifestyleMockups(design, { modelSets: chosenModelSets })
+        ? await renderServerLifestyleMockups(canonicalRenderDesign, { modelSets: chosenModelSets })
         : [];
     const expectedLifestyleMockups = availableModelSets
         .filter((set) => chosenModelSets.includes(set.id))
@@ -967,7 +993,7 @@ export async function createDesignedProductAction(formData: FormData) {
         if (!product?.id) throw new Error("Product creation failed");
         productId = product.id;
         const createdProductId = product.id;
-        const imageRows: Array<{ product_id: string; path: string; sort_order: number; side: "front" | "back" }> = [];
+        const imageRows: Array<{ product_id: string; path: string; sort_order: number; side: "front" | "back"; color_label?: string | null }> = [];
 
         const frontPath = `${createdProductId}/mockups/front-${randomUUID()}.${canonicalFrontMockup.extension}`;
         await uploadImageBuffer(rateLimitSupabase, frontPath, canonicalFrontMockup, "designed product mockup upload failed");
@@ -992,12 +1018,10 @@ export async function createDesignedProductAction(formData: FormData) {
             });
         }
 
-        const lifestyleOrder = [
-            femaleModelSet && lifestyleMockups.find((mockup) => mockup.modelSetId === femaleModelSet && mockup.side === "front"),
-            femaleModelSet && lifestyleMockups.find((mockup) => mockup.modelSetId === femaleModelSet && mockup.side === "back"),
-            maleModelSet && lifestyleMockups.find((mockup) => mockup.modelSetId === maleModelSet && mockup.side === "front"),
-            maleModelSet && lifestyleMockups.find((mockup) => mockup.modelSetId === maleModelSet && mockup.side === "back"),
-        ].filter((mockup): mockup is NonNullable<typeof mockup> => Boolean(mockup));
+        const lifestyleOrder = chosenModelSets.flatMap((modelSetId) => [
+            lifestyleMockups.find((mockup) => mockup.modelSetId === modelSetId && mockup.side === "front"),
+            lifestyleMockups.find((mockup) => mockup.modelSetId === modelSetId && mockup.side === "back"),
+        ]).filter((mockup): mockup is NonNullable<typeof mockup> => Boolean(mockup));
         for (const [index, mockup] of lifestyleOrder.entries()) {
             const imagePath = `${createdProductId}/mockups/${mockup.id}-${randomUUID()}.webp`;
             await uploadImageBuffer(rateLimitSupabase, imagePath, mockup, "designed product model mockup upload failed");
@@ -1006,6 +1030,7 @@ export async function createDesignedProductAction(formData: FormData) {
                 path: imagePath,
                 sort_order: index + Math.max(2, posterTargets.length),
                 side: mockup.side,
+                color_label: mockup.colorLabel,
             });
         }
 
@@ -1110,7 +1135,15 @@ export async function createDesignedProductAction(formData: FormData) {
                 continue;
             }
             try {
-                const colorDesign = { ...design, garment: { ...design.garment, color: color.value } };
+                const colorDesign = {
+                    ...design,
+                    garment: {
+                        ...design.garment,
+                        color: color.value,
+                        colorLabel: color.label,
+                        supplierColorName: color.supplierColorName ?? color.label,
+                    },
+                };
                 const [front, back] = await Promise.all([
                     renderServerMockup(colorDesign, "front"),
                     isSingleSided ? Promise.resolve(null) : renderServerMockup(colorDesign, "back"),
@@ -1287,7 +1320,10 @@ export async function createDesignedProductAction(formData: FormData) {
             });
         }
 
-        throw new Error("Product generation failed. The product was saved as unpublished for review.");
+        throw new Error(productId
+            ? "Product generation failed. The product was saved as unpublished for review."
+            : "Product generation failed before it could be saved. Please try again or contact support."
+        );
     }
 
     redirect("/dashboard/products");

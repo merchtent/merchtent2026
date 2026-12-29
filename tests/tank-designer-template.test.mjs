@@ -75,8 +75,8 @@ test("the tank designer opens with Black Stone selected first", () => {
     const designer = read("src/app/dashboard/products/designer/DesignerClient.tsx");
     const supplierCatalog = read("src/lib/supplier-catalog.ts");
 
-    assert.match(designer, /garmentKind === "tank" \? \["black stone", "black"\]/);
-    assert.match(designer, /preferredBlackNames[\s\S]*designerPreviewColors\.find/);
+    assert.match(designer, /garmentKind === "tank"[\s\S]*\["black stone", "black"\]/);
+    assert.match(designer, /preferredColorNames[\s\S]*designerPreviewColors\.find/);
     assert.match(supplierCatalog, /name === "black" \|\| name === "black stone"/);
 });
 

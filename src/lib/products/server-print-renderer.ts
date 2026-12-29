@@ -242,7 +242,11 @@ export async function renderServerPrintAsset(
         },
     });
     if (composites.length > 0) renderer = renderer.composite(composites);
-    const buffer = await renderer.png().toBuffer();
+    const buffer = await renderer.png({
+        compressionLevel: 9,
+        adaptiveFiltering: true,
+        effort: 10,
+    }).toBuffer();
 
     return {
         buffer,
@@ -283,6 +287,31 @@ function garmentPath(kind: GarmentKind, posterArea?: PixelRect) {
 
 function garmentBaseSvg(kind: GarmentKind, side: Side, color: string, posterArea?: PixelRect) {
     const path = garmentPath(kind, posterArea);
+    const background = kind === "poster"
+        ? `
+                <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#2b2a2a"/>
+                    <stop offset=".55" stop-color="#171717"/>
+                    <stop offset="1" stop-color="#090909"/>
+                </linearGradient>
+                <filter id="wallTexture" x="0" y="0" width="100%" height="100%">
+                    <feTurbulence type="fractalNoise" baseFrequency=".018 .12" numOctaves="3" seed="29" result="noise"/>
+                    <feColorMatrix in="noise" type="saturate" values="0" result="grey"/>
+                    <feComponentTransfer in="grey">
+                        <feFuncA type="table" tableValues="0 .13"/>
+                    </feComponentTransfer>
+                </filter>`
+        : `
+                <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#f7f5ef"/>
+                    <stop offset="1" stop-color="#dedbd3"/>
+                </linearGradient>`;
+    const backgroundTexture = kind === "poster"
+        ? '<rect width="900" height="1200" fill="#ffffff" filter="url(#wallTexture)" opacity=".8"/>'
+        : "";
+    const floorShadow = kind === "poster"
+        ? '<ellipse cx="450" cy="1045" rx="285" ry="58" fill="#000000" opacity=".38"/>'
+        : '<ellipse cx="450" cy="1045" rx="285" ry="58" fill="#000000" opacity=".16"/>';
     const neckline = kind === "poster"
         ? ""
         : kind === "hat"
@@ -307,10 +336,7 @@ function garmentBaseSvg(kind: GarmentKind, side: Side, color: string, posterArea
     return Buffer.from(`
         <svg width="${MOCKUP_WIDTH}" height="${MOCKUP_HEIGHT}" viewBox="0 0 ${DESIGN_CANVAS_WIDTH} ${DESIGN_CANVAS_HEIGHT}" xmlns="http://www.w3.org/2000/svg">
             <defs>
-                <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stop-color="#f7f5ef"/>
-                    <stop offset="1" stop-color="#dedbd3"/>
-                </linearGradient>
+                ${background}
                 <linearGradient id="garment" x1="0" y1="0" x2="1" y2="1">
                     <stop offset="0" stop-color="#ffffff" stop-opacity=".18"/>
                     <stop offset=".32" stop-color="${color}"/>
@@ -322,7 +348,8 @@ function garmentBaseSvg(kind: GarmentKind, side: Side, color: string, posterArea
                 </filter>
             </defs>
             <rect width="900" height="1200" fill="url(#background)"/>
-            <ellipse cx="450" cy="1045" rx="285" ry="58" fill="#000000" opacity=".16"/>
+            ${backgroundTexture}
+            ${floorShadow}
             <path d="${path}" fill="url(#garment)" stroke="rgba(0,0,0,.35)" stroke-width="5" filter="url(#shadow)"/>
             ${neckline}
             ${pocket}
@@ -426,7 +453,7 @@ export async function renderServerMockup(design: DesignerPayload, side: Side) {
             .resize(
                 renderedPlacement.width,
                 renderedPlacement.height,
-                { fit: template.fit, position: "centre" }
+                { fit: template.fit, position: "centre", background: template.background }
             );
         if (
             clippedPlacement.sourceLeft !== 0
@@ -506,7 +533,7 @@ export async function renderServerLifestyleMockups(
     ]);
     const [frontArtwork, backArtwork] = await Promise.all(
         [frontPrintAsset, backPrintAsset].map((asset) =>
-            sharp(asset.buffer).resize(600, 800).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+            sharp(asset.buffer).resize({ width: 600 }).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
         )
     );
     const artworkBySide = { front: frontArtwork, back: backArtwork };
@@ -544,6 +571,7 @@ export async function renderServerLifestyleMockups(
                 label: template.label,
                 side: template.side,
                 modelSetId: template.modelSetId,
+                colorLabel: template.colorLabel ?? null,
                 buffer,
                 contentType: "image/webp",
             };
