@@ -112,7 +112,7 @@ function shell(input: {
     preheader: string;
     body: string;
     footerNote: string;
-    payload: OrderEmailPayload;
+    payload: Pick<OrderEmailPayload, "support_email" | "store_name" | "company_address">;
     options: EmailOptions;
 }) {
     const logoUrl = absoluteUrl(
@@ -284,5 +284,46 @@ export function renderAdminOrderEmail(
             "",
             `Open order: ${manageUrl}`,
         ].join("\n"),
+    };
+}
+export function orderStatusEmail(status: "in_production" | "shipped", orderNumber: string, options: EmailOptions, tracking?: { carrier: string; number: string; url: string | null }, supportEmail?: string, firstName?: string | null, items: Array<{ title: string; qty: number; size_label?: string | null; color_label?: string | null }> = []) {
+    const headline = status === "shipped" ? "Your merch has shipped" : "Your merch is in production";
+    const greeting = firstName?.trim() ? "Hey " + firstName.trim() + "," : "Hey there,";
+    const productionMessage = "We’ve started making your merch to order. Here’s what’s on the print run.";
+    const intro = status === "in_production"
+        ? '<p style="margin:0;font-size:17px;line-height:1.65;">' + escapeHtml(greeting) +
+            '</p><p style="margin:8px 0 0;font-size:17px;line-height:1.65;">' + escapeHtml(productionMessage) + '</p>'
+        : "";
+    const itemLines = status === "in_production" ? items.map((item) =>
+        [item.qty + " × " + item.title, item.size_label && "Size " + item.size_label, item.color_label]
+            .filter(Boolean).join(" · ")
+    ) : [];
+    const itemsBox = itemLines.length ? detailBox("What we’re making", itemLines) : "";
+    const details = tracking ? detailBox("Tracking", [tracking.carrier, tracking.number]) : "";
+    const link = tracking?.url && /^https:\/\//.test(tracking.url)
+        ? '<p><a style="color:' + COLOURS.lime + '" href="' + escapeHtml(tracking.url) + '">Track your parcel</a></p>'
+        : "";
+    const closing = "Thanks for backing the band.";
+    const signOff = status === "in_production" ? "See you at the gig," : null;
+    const closingHtml = signOff
+        ? `<p style="margin:24px 0 0;line-height:1.65;">${escapeHtml(closing)}<br><br>${escapeHtml(signOff)}<br><strong style="color:${COLOURS.lime};">The Merch Tent crew</strong></p>`
+        : "";
+    return {
+        HtmlBody: shell({
+            eyebrow: status === "shipped" ? "Shipped" : "In production",
+            heading: headline,
+            preheader: headline + " · " + orderNumber,
+            body: intro + detailBox("Order", [orderNumber]) + itemsBox + details + link + closingHtml,
+            footerNote: "Questions about your order? Talk to a real person.",
+            payload: { support_email: supportEmail ?? null, store_name: "Merch Tent", company_address: null },
+            options,
+        }),
+        Subject: headline + " | " + orderNumber,
+        TextBody: [headline, ...(status === "in_production" ? [greeting, productionMessage] : []), "Order " + orderNumber, ...itemLines,
+            tracking && "Carrier: " + tracking.carrier,
+            tracking && "Tracking number: " + tracking.number,
+            tracking?.url && "Track your parcel: " + tracking.url,
+            signOff ? closing : "Thanks for backing the band!",
+            signOff ? signOff + "\nThe Merch Tent crew" : "Merch Tent"].filter(Boolean).join("\n\n"),
     };
 }

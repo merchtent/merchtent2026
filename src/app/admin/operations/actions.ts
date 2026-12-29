@@ -122,7 +122,7 @@ export async function retryOrderNotification(deliveryId: string) {
     const serviceSupabase = getServiceSupabase();
     const { data: delivery, error } = await serviceSupabase
         .from("notification_deliveries")
-        .select("id, order_id, channel")
+        .select("id, order_id, channel, idempotency_key")
         .eq("id", deliveryId)
         .maybeSingle();
 
@@ -137,6 +137,10 @@ export async function retryOrderNotification(deliveryId: string) {
 
     if (!delivery) {
         throw new Error("Notification delivery not found.");
+    }
+
+    if (delivery.idempotency_key?.includes(":email:status:")) {
+        throw new Error("Retry this status email from Order Actions with Send customer email selected.");
     }
 
     if (delivery.channel !== "email" && delivery.channel !== "sms") {
