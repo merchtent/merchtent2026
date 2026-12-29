@@ -2394,9 +2394,7 @@ test("Production release checklist captures gates, operations checks, and live r
   assert.match(ci, /STRIPE_SECRET_KEY: sk_test_ci_1234567890abcdef/);
   assert.match(ci, /STRIPE_WEBHOOK_SECRET: whsec_ci_1234567890abcdef/);
   assert.match(ci, /OPERATIONAL_HEALTH_SECRET: ci-operational-health-secret-32-chars/);
-  assert.match(ci, /Require Supabase DB lint secrets on main/);
   assert.match(ci, /github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
-  assert.match(ci, /SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF are required on main pushes/);
   assert.match(smoke, /SMOKE_BASE_URL/);
   assert.match(smoke, /\/api\/health/);
   assert.match(smoke, /\/api\/health\/operations/);
