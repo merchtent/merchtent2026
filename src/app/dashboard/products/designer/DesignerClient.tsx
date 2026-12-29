@@ -761,13 +761,17 @@ export default function DesignerClient({
         const matching = designerPreviewColors.find((item) =>
             (item.supplierColorName ?? item.label) === initialProduct?.colorLabel
         ) ?? designerPreviewColors.find((item) => item.value === initialProduct?.color);
-        const preferredBlackNames = garmentKind === "tank" ? ["black stone", "black"] : ["black"];
-        const black = preferredBlackNames
+        const preferredColorNames = garmentKind === "bag"
+            ? ["cream", "white"]
+            : garmentKind === "tank"
+                ? ["black stone", "black"]
+                : ["black"];
+        const preferredColor = preferredColorNames
             .map((preferred) => designerPreviewColors.find((item) =>
                 (item.supplierColorName ?? item.label).trim().toLowerCase() === preferred
             ))
             .find(Boolean);
-        return matching?.supplierColorName ?? matching?.label ?? black?.supplierColorName ?? black?.label
+        return matching?.supplierColorName ?? matching?.label ?? preferredColor?.supplierColorName ?? preferredColor?.label
             ?? designerPreviewColors[0]?.supplierColorName ?? designerPreviewColors[0]?.label
             ?? catalogProduct.colors[0]?.supplierColorName ?? catalogProduct.colors[0]?.label ?? "";
     });
@@ -885,20 +889,29 @@ export default function DesignerClient({
         return buildDesignedProductName(artistName, title, catalogProduct.name);
     }, [artistName, catalogProduct.name, title]);
     const modelSets = getLifestyleModelSets(catalogProduct, listingColor?.value ?? garmentColor);
-    const femaleOptions = modelSets.filter((set) => set.audience === "female");
-    const maleOptions = modelSets.filter((set) => set.audience === "male");
+    const femaleOptions = modelSets.filter((set) => set.audience === "female" && !set.colorLabel && !set.automatic);
+    const maleOptions = modelSets.filter((set) => set.audience === "male" && !set.colorLabel && !set.automatic);
+    const requiredColorModelSets = modelSets.filter((set) =>
+        set.colorLabel && saleColors.some((color) => color.label.toLowerCase() === set.colorLabel?.toLowerCase())
+    );
+    const requiredAutomaticModelSets = modelSets.filter((set) => set.automatic);
     const hasModelSetPreview = (set: (typeof modelSets)[number]) => Boolean(
         mockupPreview?.lifestyle.some((image) => image.id === set.frontTemplateId) &&
         (!set.backTemplateId || mockupPreview?.lifestyle.some((image) => image.id === set.backTemplateId))
     );
-    const hasAudienceSelection = (
-        options: typeof modelSets,
-        selected: LifestyleModelSetId | null
-    ) => options.length === 0 || options.some((set) => set.id === selected && hasModelSetPreview(set));
-    const canSaveReview = Boolean(mockupPreview) && (modelSets.length === 0 || (
-        hasAudienceSelection(femaleOptions, femaleModelSet) &&
-        hasAudienceSelection(maleOptions, maleModelSet)
-    ));
+    const availableFemaleOptions = femaleOptions.filter(hasModelSetPreview);
+    const availableMaleOptions = maleOptions.filter(hasModelSetPreview);
+    const resolvedFemaleModelSet = availableFemaleOptions.some((set) => set.id === femaleModelSet)
+        ? femaleModelSet
+        : availableFemaleOptions[0]?.id ?? null;
+    const resolvedMaleModelSet = availableMaleOptions.some((set) => set.id === maleModelSet)
+        ? maleModelSet
+        : availableMaleOptions[0]?.id ?? null;
+    const canSaveReview = Boolean(mockupPreview) &&
+        (femaleOptions.length === 0 || Boolean(resolvedFemaleModelSet)) &&
+        (maleOptions.length === 0 || Boolean(resolvedMaleModelSet)) &&
+        requiredColorModelSets.every(hasModelSetPreview) &&
+        requiredAutomaticModelSets.every(hasModelSetPreview);
 
     useEffect(() => {
         layersRef.current = layers;
@@ -1643,6 +1656,8 @@ export default function DesignerClient({
         };
         const available = (audience: "female" | "male") => modelSets.filter((set) =>
             set.audience === audience &&
+            !set.colorLabel &&
+            !set.automatic &&
             preview.lifestyle.some((image) => image.id === set.frontTemplateId) &&
             (!set.backTemplateId || preview.lifestyle.some((image) => image.id === set.backTemplateId))
         );
@@ -1658,7 +1673,10 @@ export default function DesignerClient({
                 ? current
                 : randomItem(males).id);
         }
-        if ((femaleOptions.length > 0 && females.length === 0) || (maleOptions.length > 0 && males.length === 0)) {
+        if ((femaleOptions.length > 0 && females.length === 0) ||
+            (maleOptions.length > 0 && males.length === 0) ||
+            requiredColorModelSets.some((set) => !hasModelSetPreview(set)) ||
+            requiredAutomaticModelSets.some((set) => !hasModelSetPreview(set))) {
             setError("Some model photos could not be generated. Try again before saving.");
         }
     }
@@ -1748,8 +1766,8 @@ export default function DesignerClient({
             formData.set("supplier_product_id", catalogProduct.supplier.externalProductId);
             formData.set("supplier_automation_mode", catalogProduct.supplier.automationMode);
             formData.set("provider_options_json", JSON.stringify(catalogProduct.providerOptions ?? []));
-            if (femaleModelSet) formData.set("female_model_set", femaleModelSet);
-            if (maleModelSet) formData.set("male_model_set", maleModelSet);
+            if (resolvedFemaleModelSet) formData.set("female_model_set", resolvedFemaleModelSet);
+            if (resolvedMaleModelSet) formData.set("male_model_set", resolvedMaleModelSet);
             if (catalogProduct.supplier.printify) {
                 formData.set("printify_blueprint_id", String(catalogProduct.supplier.printify.blueprintId));
                 if (catalogProduct.supplier.printify.printProviderId) {
@@ -1780,7 +1798,7 @@ export default function DesignerClient({
                     <div className="flex shrink-0 items-center justify-between gap-4 border-b border-neutral-800 bg-neutral-950 p-4">
                         <button
                             type="button"
-                            onClick={() => setActiveView(activeView === "review" ? "mockups" : activeView === "mockups" ? "colors" : "designer")}
+                            onClick={() => setActiveView(activeView === "review" ? "mockups" : "designer")}
                             className="inline-flex h-10 items-center gap-2 border border-neutral-700 px-4 text-sm font-black text-white transition hover:border-lime-300 hover:text-lime-300"
                         >
                             <ArrowLeft className="h-4 w-4" />
@@ -1788,15 +1806,6 @@ export default function DesignerClient({
                             <span className="hidden sm:inline">Back</span>
                         </button>
                         <div className="flex items-center gap-4">
-                            {activeView === "mockups" && mockupPreview ? (
-                                <button
-                                    type="button"
-                                    onClick={() => void openPreview("review")}
-                                    className="inline-flex h-10 items-center gap-2 bg-lime-300 px-4 text-sm font-black text-black hover:bg-lime-200"
-                                >
-                                    Review listing <ArrowRight className="h-4 w-4" />
-                                </button>
-                            ) : null}
                             <div className="hidden text-right sm:block">
                                 <p className="text-[10px] font-black uppercase tracking-[0.24em] text-lime-300">{activeView === "review" ? "Final review" : activeView === "colors" ? "Colours to sell" : "Store preview"}</p>
                                 <p className="mt-1 text-sm font-black uppercase text-white">{activeView === "review" ? "Choose photos and check the listing" : activeView === "colors" ? "Choose the final range" : "Generated by Merch Tent"}</p>
@@ -1843,8 +1852,8 @@ export default function DesignerClient({
                             <DesignerListingReview
                                 preview={mockupPreview}
                                 modelSets={modelSets}
-                                femaleModelSet={femaleModelSet}
-                                maleModelSet={maleModelSet}
+                                femaleModelSet={resolvedFemaleModelSet}
+                                maleModelSet={resolvedMaleModelSet}
                                 onSelectFemale={setFemaleModelSet}
                                 onSelectMale={setMaleModelSet}
                                 artistName={artistName}
@@ -2523,12 +2532,23 @@ export default function DesignerClient({
 
                     <Button
                         type="button"
-                        onClick={() => setActiveView("colors")}
+                        onClick={() => mockupPreview ? void openPreview("review") : setActiveView("colors")}
                         disabled={isGeneratingMockups || isUploadingArtwork || !title.trim() || layers.length === 0}
+                        aria-describedby={!title.trim() ? "drop-name-required-message" : undefined}
                         className="h-11 w-full bg-lime-300 font-black text-black hover:bg-lime-200"
                     >
-                        Choose colours <ArrowRight className="ml-2 h-4 w-4" />
+                        {mockupPreview ? "Review listing" : "Choose colours"} <ArrowRight className="ml-2 h-4 w-4" />
                     </Button>
+                    {!title.trim() ? (
+                        <div
+                            id="drop-name-required-message"
+                            className="flex items-start gap-2 border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs leading-5 text-amber-100"
+                            role="status"
+                        >
+                            <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                            <p><span className="font-black">Name your drop to continue.</span> Add a drop name under Product details, then choose your colours.</p>
+                        </div>
+                    ) : null}
                 </div>
             </section>
         </form>
@@ -2536,9 +2556,12 @@ export default function DesignerClient({
 }
 
 function MockupGallery({ preview }: { preview: DesignerMockupPreview }) {
+    const primaryColor = preview.colorMockups.find((color) => color.front === preview.front);
+    const secondaryColor = preview.colorMockups.find((color) => color.front !== preview.front);
+    const showColorLabels = preview.colorMockups.length > 1;
     const mockups = [
-        { id: "front", label: "Front", src: preview.front },
-        ...(preview.back ? [{ id: "back", label: "Back", src: preview.back }] : []),
+        { id: "front", label: showColorLabels ? `${primaryColor?.label ?? "Primary"} front` : "Front", src: preview.front },
+        ...(preview.back ? [{ id: "back", label: showColorLabels ? `${primaryColor?.label ?? "Primary"} back` : "Back", src: preview.back }] : []),
         ...preview.colorMockups.flatMap((color) => color.front === preview.front ? [] : [
             { id: `${color.label}-front`, label: `${color.label} front`, src: color.front },
             ...(color.back ? [{ id: `${color.label}-back`, label: `${color.label} back`, src: color.back }] : []),
@@ -2552,7 +2575,7 @@ function MockupGallery({ preview }: { preview: DesignerMockupPreview }) {
     ];
     const [slots, setSlots] = useState<[string, string]>([
         "front",
-        preview.back ? "back" : preview.lifestyle[0]?.id ?? "front",
+        secondaryColor ? `${secondaryColor.label}-front` : preview.back ? "back" : preview.lifestyle[0]?.id ?? "front",
     ]);
     const [activeSlot, setActiveSlot] = useState<0 | 1>(1);
     const mainMockups = slots.map((id) => mockups.find((mockup) => mockup.id === id) ?? mockups[0]);

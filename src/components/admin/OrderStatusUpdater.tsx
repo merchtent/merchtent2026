@@ -15,6 +15,7 @@ export default function OrderStatusUpdater({
     currentTrackingNumber?: string | null;
     currentCarrier?: string | null;
 }) {
+    const [notifyCustomer, setNotifyCustomer] = useState(false);
     const [status, setStatus] = useState(currentStatus);
     const [trackingNumber, setTrackingNumber] = useState(currentTrackingNumber ?? "");
     const [carrier, setCarrier] = useState(currentCarrier ?? "");
@@ -60,6 +61,7 @@ export default function OrderStatusUpdater({
                     },
                     body: JSON.stringify({
                         status,
+                        notifyCustomer,
                         trackingNumber,
                         carrier,
                     }),
@@ -74,7 +76,14 @@ export default function OrderStatusUpdater({
                 return;
             }
 
-            toast({ title: "Order updated", description: "Order status has been saved." });
+            const result = await response.json();
+            if (result.emailWarning) {
+                setErrorMessage(result.emailWarning);
+            } else {
+                setNotifyCustomer(false);
+                toast({ title: "Order updated", description: result.emailSent
+                    ? "Status saved and customer email sent." : "Order status has been saved." });
+            }
             router.refresh();
         });
     };
@@ -88,7 +97,7 @@ export default function OrderStatusUpdater({
 
             <select
                 value={status}
-                onChange={(e) => setStatus(e.target.value)}
+                onChange={(e) => { setStatus(e.target.value); setNotifyCustomer(false); }}
                 className="
                     bg-black
                     border
@@ -150,6 +159,14 @@ export default function OrderStatusUpdater({
                     </select>
 
                 </div>
+            )}
+
+            {(status === "in_production" || status === "shipped") && (
+                <label className="flex items-center gap-2 text-sm text-neutral-200">
+                    <input type="checkbox" checked={notifyCustomer} disabled={isPending}
+                        onChange={(event) => setNotifyCustomer(event.target.checked)} />
+                    Send customer email
+                </label>
             )}
 
             <button

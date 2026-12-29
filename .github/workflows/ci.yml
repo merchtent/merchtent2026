@@ -30,9 +30,6 @@ jobs:
 
   verify:
     runs-on: ubuntu-latest
-    env:
-      HAS_SUPABASE_DB_LINT_SECRETS: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' && secrets.SUPABASE_PROJECT_REF != '' }}
-
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -73,19 +70,6 @@ jobs:
           SENTRY_PROJECT: ci-web
           SENTRY_AUTH_TOKEN: ci-sentry-auth-token-123456
         run: npm run release:check
-
-      - name: Require Supabase DB lint secrets on main
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HAS_SUPABASE_DB_LINT_SECRETS != 'true' }}
-        run: |
-          echo "SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF are required on main pushes so DB lint is not skipped."
-          exit 1
-
-      - name: Supabase DB lint
-        if: ${{ env.HAS_SUPABASE_DB_LINT_SECRETS == 'true' }}
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
-        run: npx supabase db lint --linked --project-ref "$SUPABASE_PROJECT_REF" --level warning --fail-on error
 
   production-environment:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}

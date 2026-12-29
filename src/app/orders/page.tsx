@@ -28,7 +28,7 @@ type OrderRow = {
     created_at: string | null;
     status: string | null;
     currency: string | null;
-    subtotal_cents: number | null;
+    total_cents: number | null;
     order_items: OrderItem[] | null;
 };
 
@@ -127,7 +127,7 @@ export default async function OrdersPage() {
     const { data: orders, error } = await supabase
         .from("orders")
         .select(
-            "id, created_at, status, currency, subtotal_cents, order_items ( product_id, title, qty, unit_price_cents )"
+            "id, created_at, status, currency, total_cents, order_items ( product_id, title, qty, unit_price_cents )"
         )
         .eq("user_id", user.id)
         .order("created_at", { ascending: false });
@@ -184,7 +184,7 @@ export default async function OrdersPage() {
         0
     );
     const totalGrossCents =
-        orderRows.reduce((acc, o) => acc + (o.subtotal_cents ?? 0), 0) ?? 0;
+        orderRows.reduce((acc, o) => acc + (o.total_cents ?? 0), 0) ?? 0;
     const activeOrders = orderRows.filter((o) =>
         ["paid", "processing", "pending"].includes((o.status ?? "").toLowerCase())
     ).length;
@@ -343,7 +343,7 @@ export default async function OrdersPage() {
                                                 Total
                                             </p>
                                             <p className="mt-2 text-4xl font-black text-white">
-                                                {fmtMoney(o.subtotal_cents ?? 0, o.currency ?? "AUD")}
+                                                {fmtMoney(o.total_cents ?? 0, o.currency ?? "AUD")}
                                             </p>
                                         </div>
                                         <div className="grid border-t border-white/10 md:border-l md:border-t-0">

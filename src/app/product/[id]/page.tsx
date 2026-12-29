@@ -214,18 +214,18 @@ export default async function ProductPage({
     const { data: galleryRows } =
         (await supabase
             .from("product_images")
-            .select("path, sort_order")
+            .select("path, sort_order, color_label")
             .eq("product_id", product.id)
             .order("sort_order", { ascending: true })) || {};
 
     const primaryImageUrl = publicImageUrl(product.primary_image_path);
-    const galleryUrls: string[] =
+    const galleryImages: { url: string; colorLabel: string | null }[] =
         Array.isArray(galleryRows) && galleryRows.length
             ? galleryRows
-                .map((g) => publicImageUrl(g.path))
-                .filter((url): url is string => Boolean(url))
+                .map((g) => ({ url: publicImageUrl(g.path), colorLabel: g.color_label ?? null }))
+                .filter((image): image is { url: string; colorLabel: string | null } => Boolean(image.url))
             : primaryImageUrl
-                ? [primaryImageUrl]
+                ? [{ url: primaryImageUrl, colorLabel: null }]
                 : [];
 
     // colors
@@ -311,7 +311,7 @@ export default async function ProductPage({
         url: productUrl,
         name: productTitle,
         description,
-        image: galleryUrls,
+        image: galleryImages.map((image) => image.url),
         sku: product.id,
         category: "Band merchandise",
         brand: artistName
@@ -407,7 +407,7 @@ export default async function ProductPage({
                     ? product.artist[0]
                     : product.artist
             }}
-            galleryUrls={galleryUrls}
+            galleryImages={galleryImages}
             colors={colors}
             related={relatedFormatted}
             priceLabel={priceLabel}

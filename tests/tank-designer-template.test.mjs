@@ -49,6 +49,21 @@ test("AS Colour 5039 stone colours use their supplied front and back tank images
     assert.equal(getMockupTemplate(product, "#444444", "front", "Unknown Stone"), null);
 });
 
+test("AS Colour 5039 slightly raises the front and back product mockup artwork", () => {
+    const product = { key: "printify-995", brand: "AS Colour", model: "5039" };
+    const front = getMockupTemplate(product, "#111111", "front", "Black Stone");
+    const back = getMockupTemplate(product, "#111111", "back", "Black Stone");
+
+    assert.equal(front?.artworkPlacement?.x, 296 / 900);
+    assert.equal(front?.artworkPlacement?.y, 375 / 1200);
+    assert.equal(front?.artworkPlacement?.width, 308 / 900);
+    assert.equal(front?.artworkPlacement?.height, (308 * 3508 / 3071) / 1200);
+    assert.equal(back?.artworkPlacement?.x, 296 / 900);
+    assert.equal(back?.artworkPlacement?.y, 326 / 1200);
+    assert.equal(back?.artworkPlacement?.width, 308 / 900);
+    assert.equal(back?.artworkPlacement?.height, (308 * 3508 / 3071) / 1200);
+});
+
 test("the catalogue uses Black Stone for the tank's main preview", () => {
     const chooser = read("src/app/dashboard/products/designer/CatalogChooser.tsx");
 
@@ -60,8 +75,8 @@ test("the tank designer opens with Black Stone selected first", () => {
     const designer = read("src/app/dashboard/products/designer/DesignerClient.tsx");
     const supplierCatalog = read("src/lib/supplier-catalog.ts");
 
-    assert.match(designer, /garmentKind === "tank" \? \["black stone", "black"\]/);
-    assert.match(designer, /preferredBlackNames[\s\S]*designerPreviewColors\.find/);
+    assert.match(designer, /garmentKind === "tank"[\s\S]*\["black stone", "black"\]/);
+    assert.match(designer, /preferredColorNames[\s\S]*designerPreviewColors\.find/);
     assert.match(supplierCatalog, /name === "black" \|\| name === "black stone"/);
 });
 
@@ -96,10 +111,13 @@ test("AS Colour 5039 offers the four approved front-facing lifestyle mockups", (
     }
 });
 
-test("the female tank rehearsal mockup leaves the supplier-matched neckline gap", () => {
+test("the tank lifestyle mockups use a reduced, centred supplier-style print size", () => {
     const templates = read("src/lib/products/mockup-templates.ts");
 
-    assert.match(templates, /id: "tank-rehearsal-front"[\s\S]*createTankLifestylePrintMesh\(344, 524, 680\)/);
+    assert.match(templates, /id: "tank-rehearsal-front"[\s\S]*createTankLifestylePrintMesh\(374, 558, 650\)/);
+    assert.match(templates, /id: "tank-backstage-front"[\s\S]*createTankLifestylePrintMesh\(371, 526, 651\)/);
+    assert.match(templates, /id: "tank-record-shop-front"[\s\S]*createTankLifestylePrintMesh\(375, 525, 651\)/);
+    assert.match(templates, /id: "tank-loading-dock-front"[\s\S]*createTankLifestylePrintMesh\(381, 536, 659\)/);
 });
 
 test("Classic Tank Top migrations record the corrected full-product Premium calculation", () => {

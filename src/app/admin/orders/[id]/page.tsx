@@ -8,7 +8,7 @@ import OrderServiceCases from "@/components/admin/OrderServiceCases";
 
 import { getServerSupabase } from "@/lib/supabase/server";
 import { normaliseExternalUrl } from "@/lib/urls";
-import { recordSupplierTax } from "./supplier-tax-actions";
+import { recordStripeFee, recordSupplierTax } from "./supplier-tax-actions";
 
 function money(cents?: number | null) {
     return new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" }).format((cents ?? 0) / 100);
@@ -41,8 +41,12 @@ type OrderItem = {
     title?: string | null;
     color_label?: string | null;
     size?: string | null;
+    size_label?: string | null;
     unit_price_cents?: number | null;
     qty?: number | null;
+    artist_cut_cents?: number | null;
+    supplier_postage_ex_gst_cents?: number | null;
+    supplier_postage_gst_cents?: number | null;
     supplier_cost_ex_gst_cents?: number | null;
     supplier_cost_gst_cents?: number | null;
     supplier_cost_inc_gst_cents?: number | null;
@@ -158,12 +162,25 @@ export default async function OrderViewPage({
         );
 
     const calculatedShipping =
-        shippingLine?.unit_price_cents ?? 0;
+        order.shipping_cents || shippingLine?.unit_price_cents || Math.max(0, (order.subtotal_cents ?? 0) - itemsSubtotal);
 
-    const calculatedTotal =
+    const costItems: OrderItem[] = (order.order_items ?? []).filter(
+        (item: OrderItem) => !item.title?.toLowerCase().includes("shipping")
+    );
+    const artistEarnings = costItems.reduce(
+        (sum, item) => sum + (item.artist_cut_cents ?? 0) * (item.qty ?? 0), 0
+    );
+    const supplierCosts = costItems.reduce(
+        (sum, item) => sum + (item.supplier_cost_inc_gst_cents ?? 0), 0
+    );
+    const costsComplete = costItems.length > 0 && costItems.every(
+        (item) => item.supplier_cost_inc_gst_cents != null
+    ) && order.stripe_fee_cents != null;
+
+    const calculatedTotal = order.total_cents ?? (
         itemsSubtotal +
         calculatedShipping -
-        (order.discount_cents ?? 0);
+        (order.discount_cents ?? 0));
 
     return (
         <main className="min-h-screen bg-black text-white">
@@ -238,7 +255,7 @@ export default async function OrderViewPage({
                         .map((item: OrderItem) => ({
                             id: item.id,
                             title: item.title ?? null,
-                            size: item.size ?? null,
+                            size: item.size_label?.trim() || item.size || null,
                             colorLabel: item.color_label ?? null,
                         }))}
                     events={(serviceCaseEvents ?? []) as OrderServiceCaseEvent[]}
@@ -352,9 +369,9 @@ export default async function OrderViewPage({
                                                 </div>
                                             )}
 
-                                            {item.size && (
+                                            {(item.size_label?.trim() || item.size) && (
                                                 <div>
-                                                    Size: {item.size}
+                                                    Size: {item.size_label?.trim() || item.size}
                                                 </div>
                                             )}
 
@@ -412,29 +429,40 @@ export default async function OrderViewPage({
                                     <input type="hidden" name="order_id" value={order.id} />
                                     <input type="hidden" name="order_item_id" value={item.id} />
                                     <label className="text-xs font-bold uppercase tracking-[0.08em] text-neutral-400">
-                                        Supplier cost ex GST
+                                        Production cost ex GST
                                         <input
                                             name="supplier_cost_ex_gst"
                                             type="number"
                                             min="0"
                                             step="0.01"
-                                            defaultValue={item.supplier_cost_ex_gst_cents == null ? "" : (item.supplier_cost_ex_gst_cents / 100).toFixed(2)}
+                                            defaultValue={item.supplier_cost_ex_gst_cents == null ? "" : ((item.supplier_cost_ex_gst_cents - (item.supplier_postage_ex_gst_cents ?? 0)) / 100).toFixed(2)}
                                             required
                                             className="mt-2 w-full border border-neutral-700 bg-black px-3 py-2 text-white"
                                         />
                                     </label>
                                     <label className="text-xs font-bold uppercase tracking-[0.08em] text-neutral-400">
-                                        Supplier GST
+                                        Production GST
                                         <input
                                             name="supplier_cost_gst"
                                             type="number"
                                             min="0"
                                             step="0.01"
-                                            defaultValue={item.supplier_cost_gst_cents == null ? "" : (item.supplier_cost_gst_cents / 100).toFixed(2)}
+                                            defaultValue={item.supplier_cost_gst_cents == null ? "" : ((item.supplier_cost_gst_cents - (item.supplier_postage_gst_cents ?? 0)) / 100).toFixed(2)}
                                             required
                                             className="mt-2 w-full border border-neutral-700 bg-black px-3 py-2 text-white"
                                         />
                                     </label>
+                                    {[
+                                        { name: "supplier_postage_ex_gst", label: "Supplier postage ex GST", cents: item.supplier_postage_ex_gst_cents },
+                                        { name: "supplier_postage_gst", label: "Supplier postage GST", cents: item.supplier_postage_gst_cents },
+                                    ].map(({ name, label, cents }) => (
+                                        <label key={name} className="text-xs font-bold uppercase text-neutral-400">
+                                            {label}
+                                            <input name={name} type="number" min="0" step="0.01" required
+                                                defaultValue={cents == null ? "" : (cents / 100).toFixed(2)}
+                                                className="mt-2 w-full border border-neutral-700 bg-black px-3 py-2 text-white" />
+                                        </label>
+                                    ))}
                                     <label className="text-xs font-bold uppercase tracking-[0.08em] text-neutral-400">
                                         Supplier tax invoice
                                         <input
@@ -446,7 +474,7 @@ export default async function OrderViewPage({
                                         />
                                     </label>
                                     <button type="submit" className="border border-lime-400 px-4 py-2 text-xs font-black uppercase text-lime-300 hover:bg-lime-300 hover:text-black">
-                                        Record GST
+                                        Save supplier costs
                                     </button>
                                     {item.supplier_tax_recorded_at ? (
                                         <p className="text-xs text-lime-300 md:col-span-4">
@@ -572,6 +600,23 @@ export default async function OrderViewPage({
                                 </span>
 
                             </div>
+                            <form action={recordStripeFee} className="mt-4 space-y-2 border-t border-neutral-800 pt-4">
+                                <input type="hidden" name="order_id" value={order.id} />
+                                <label className="block text-sm text-neutral-400">
+                                    Actual Stripe fee
+                                    <input name="stripe_fee" type="number" min="0" step="0.01" required
+                                        defaultValue={order.stripe_fee_cents == null ? "" : (order.stripe_fee_cents / 100).toFixed(2)}
+                                        className="ml-2 w-24 border border-neutral-700 bg-black px-2 py-1 text-white" />
+                                </label>
+                                <button type="submit" className="border border-lime-400 px-3 py-1 text-sm text-lime-300">Save Stripe fee</button>
+                                <p className="text-sm">Artist earnings: {money(artistEarnings)}</p>
+                                <p className="text-sm">
+                                    Cash contribution before sales GST adjustments:
+                                    {" "}{costsComplete
+                                        ? money(calculatedTotal - supplierCosts - artistEarnings - order.stripe_fee_cents)
+                                        : "Enter supplier costs and Stripe fee"}
+                                </p>
+                            </form>
 
                             {order.tax_registered ? (
                                 <div className="space-y-2 border-t border-neutral-800 pt-3 text-sm">

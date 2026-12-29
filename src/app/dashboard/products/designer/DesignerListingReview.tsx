@@ -9,7 +9,7 @@ export type DesignerMockupPreview = {
     front: string;
     back: string | null;
     colorMockups: { label: string; value: string; front: string; back: string | null }[];
-    lifestyle: { id: string; label: string; src: string }[];
+    lifestyle: { id: string; label: string; src: string; colorLabel?: string | null }[];
     posterFormats: { key: string; label: string; width: number; height: number; src: string }[];
 };
 
@@ -54,12 +54,14 @@ export default function DesignerListingReview({
         preview.colorMockups.find((item) => item.front === preview.front)?.label ?? preview.colorMockups[0]?.label ?? ""
     );
     const selectedColor = preview.colorMockups.find((item) => item.label === selectedColorLabel) ?? preview.colorMockups[0];
-    const isPrimaryColor = selectedColor?.front === preview.front;
     const previewImage = (id: string) => preview.lifestyle.find((image) => image.id === id)?.src;
     const selectedSets = [
         modelSets.find((set) => set.id === femaleModelSet),
         modelSets.find((set) => set.id === maleModelSet),
+        ...modelSets.filter((set) => set.colorLabel?.toLowerCase() === selectedColor?.label.toLowerCase()),
+        ...modelSets.filter((set) => set.automatic),
     ].filter((set): set is LifestyleModelSet => Boolean(set));
+    const selectableModelSets = modelSets.filter((set) => !set.colorLabel && !set.automatic);
     const images: ProductGalleryImage[] = selectedColor ? [
         { id: "flat-front", label: "Front", src: selectedColor.front },
         ...(selectedColor.back ? [{ id: "flat-back", label: "Back", src: selectedColor.back }] : []),
@@ -69,7 +71,7 @@ export default function DesignerListingReview({
             images.push({ id: `poster-${format.key}`, label: format.label, src: format.src });
         }
     }
-    for (const set of isPrimaryColor ? selectedSets : []) {
+    for (const set of selectedSets) {
         const front = previewImage(set.frontTemplateId);
         const back = set.backTemplateId ? previewImage(set.backTemplateId) : undefined;
         if (front) images.push({ id: `${set.id}-front`, label: set.backTemplateId ? `${set.label} - front` : set.label, src: front });
@@ -78,19 +80,19 @@ export default function DesignerListingReview({
 
     return (
         <div className="min-h-0 flex-1 overflow-y-auto bg-black text-neutral-100">
-            {modelSets.length > 0 ? (
+            {selectableModelSets.length > 0 ? (
                 <section className="border-b border-neutral-800 bg-neutral-950 px-4 py-6 md:px-8">
                     <div className="mx-auto max-w-[1500px]">
                         <p className="text-[11px] font-black uppercase tracking-[0.24em] text-lime-300">Listing photos</p>
                         <h2 className="mt-2 text-2xl font-black uppercase md:text-3xl">Choose your model sets.</h2>
                         <div className="mt-5 grid gap-6 lg:grid-cols-2">
                             {(["female", "male"] as const).filter((audience) =>
-                                modelSets.some((set) => set.audience === audience)
+                                selectableModelSets.some((set) => set.audience === audience)
                             ).map((audience) => (
                                 <div key={audience}>
                                     <h3 className="mb-2 text-sm font-black uppercase text-white">{audience === "female" ? "Female model" : "Male model"}</h3>
                                     <div className="grid grid-cols-2 gap-2" role="group" aria-label={`${audience} model set`}>
-                                        {modelSets.filter((set) => set.audience === audience).map((set) => {
+                                        {selectableModelSets.filter((set) => set.audience === audience).map((set) => {
                                             const src = previewImage(set.frontTemplateId);
                                             const available = Boolean(src) && (!set.backTemplateId || Boolean(previewImage(set.backTemplateId)));
                                             const selected = (audience === "female" ? femaleModelSet : maleModelSet) === set.id;
